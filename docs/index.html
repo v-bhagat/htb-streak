@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#faf7f0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>HTB streak tracker</title>
+<style>
+  :root{
+    --page:#faf7f0; --card:#fffdf8; --ink:#1c1a16; --ink2:#6b645a;
+    --hairline:#e3ddd0; --accent:#15803d; --accent-soft:#e3f2e9;
+    --today-ring:#1c1a16;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--page); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.45; padding:0 14px calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:520px;margin:0 auto;}
+  header{padding:26px 2px 6px;}
+  h1{font-size:22px;margin:0 0 2px;letter-spacing:-0.01em;}
+  .sub{color:var(--ink2);font-size:13px;margin:0;}
+  .card{
+    background:var(--card);border:1px solid var(--hairline);border-radius:16px;
+    padding:18px;margin-top:14px;box-shadow:0 1px 2px rgba(28,26,22,.03);
+  }
+  /* streak hero */
+  .streak-row{display:flex;align-items:baseline;gap:10px;}
+  .streak-num{font-size:56px;font-weight:700;letter-spacing:-0.03em;line-height:1;}
+  .streak-unit{color:var(--ink2);font-size:15px;}
+  .streak-sub{color:var(--ink2);font-size:13px;margin-top:6px;}
+  .stats{display:flex;gap:18px;margin-top:12px;}
+  .stat b{display:block;font-size:18px;}
+  .stat span{color:var(--ink2);font-size:12px;}
+  /* log button */
+  .logbtn{
+    width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:600;
+    background:var(--ink);color:#faf7f0;cursor:pointer;margin-top:14px;
+    transition:transform .06s ease;
+  }
+  .logbtn:active{transform:scale(.98);}
+  .logbtn.done{background:var(--accent);color:#fff;}
+  .sendbtn{
+    width:100%;border:0;border-radius:14px;padding:14px;font-size:15px;font-weight:600;
+    background:var(--accent);color:#fff;cursor:pointer;margin-top:10px;
+    transition:transform .06s ease;
+  }
+  .sendbtn:active{transform:scale(.98);}
+  .sendbtn:disabled{opacity:.5;cursor:not-allowed;}
+  .note-label{font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 6px;}
+  textarea{
+    width:100%;min-height:64px;border:1px solid var(--hairline);border-radius:12px;
+    padding:10px 12px;font-size:15px;font-family:inherit;background:#fff;color:var(--ink);
+    resize:vertical;
+  }
+  textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent;}
+  .saved{font-size:12px;color:var(--ink2);margin-top:4px;min-height:16px;}
+  /* progress */
+  .prog-head{display:flex;justify-content:space-between;align-items:baseline;}
+  .prog-head h2{font-size:15px;margin:0;}
+  .prog-pct{font-size:15px;font-weight:700;}
+  .bar{height:10px;background:var(--hairline);border-radius:99px;margin-top:10px;overflow:hidden;}
+  .bar>div{height:100%;background:var(--accent);border-radius:99px;width:0%;transition:width .25s ease;}
+  .stepper{display:flex;align-items:center;gap:12px;margin-top:12px;}
+  .stepper button{
+    width:44px;height:44px;border-radius:12px;border:1px solid var(--hairline);background:#fff;
+    font-size:22px;color:var(--ink);cursor:pointer;line-height:1;
+  }
+  .stepper button:active{background:var(--accent-soft);}
+  .stepper .val{flex:1;text-align:center;font-size:15px;color:var(--ink2);}
+  input[type=range]{width:100%;margin-top:12px;accent-color:var(--accent);height:32px;}
+  /* calendar */
+  .cal-head{display:flex;align-items:center;justify-content:space-between;}
+  .cal-head h2{font-size:15px;margin:0;}
+  .cal-nav button{
+    border:1px solid var(--hairline);background:#fff;border-radius:10px;width:38px;height:38px;
+    font-size:16px;cursor:pointer;color:var(--ink);margin-left:6px;
+  }
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:12px;}
+  .dow{font-size:11px;color:var(--ink2);text-align:center;padding:2px 0;}
+  .day{
+    aspect-ratio:1;border-radius:10px;border:1px solid transparent;background:transparent;
+    font-size:14px;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;
+    padding:0;font-family:inherit;
+  }
+  .day.pad{visibility:hidden;}
+  .day.logged{background:var(--accent);color:#fff;font-weight:600;}
+  .day.today{box-shadow:inset 0 0 0 2px var(--today-ring);}
+  .day.selected{box-shadow:inset 0 0 0 2px var(--accent);}
+  .day.logged.selected{box-shadow:inset 0 0 0 2px var(--ink);}
+  .day:not(.logged):not(.pad){background:#f3eee2;}
+  .day.future{opacity:.4;}
+  /* day editor */
+  .editor h3{font-size:14px;margin:0 0 8px;}
+  .toggle{
+    border:1px solid var(--hairline);background:#fff;border-radius:12px;padding:10px 14px;
+    font-size:14px;cursor:pointer;color:var(--ink);font-family:inherit;
+  }
+  .toggle.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+  footer{color:var(--ink2);font-size:12px;text-align:center;margin-top:22px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>HTB streak tracker</h1>
+    <p class="sub">Tap once a day when you study. Notes and streak live in this browser.</p>
+  </header>
+
+  <section class="card">
+    <div class="streak-row">
+      <span class="streak-num" id="streakNum">0</span>
+      <span class="streak-unit" id="streakUnit">day streak</span>
+    </div>
+    <div class="streak-sub" id="streakSub">Log today to start your streak.</div>
+    <div class="stats">
+      <div class="stat"><b id="totalDays">0</b><span>days studied</span></div>
+      <div class="stat"><b id="bestStreak">0</b><span>best streak</span></div>
+      <div class="stat"><b id="weekDays">0</b><span>this week</span></div>
+    </div>
+    <button class="logbtn" id="logBtn">Log today</button>
+    <div id="todayNoteWrap" style="display:none">
+      <div class="note-label">What did you study today?</div>
+      <textarea id="todayNote" placeholder="e.g. Academy: Web Requests module, sections 1-4"></textarea>
+      <div class="saved" id="todaySaved"></div>
+      <button class="sendbtn" id="sendBtn" type="button" disabled>Log + send to Instinct</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="prog-head">
+      <h2>Course progress</h2>
+      <span class="prog-pct" id="progPct">0%</span>
+    </div>
+    <div class="bar"><div id="progFill"></div></div>
+    <input type="range" id="progSlider" min="0" max="100" value="0" step="1">
+    <div class="stepper">
+      <button id="progMinus" aria-label="decrease">−</button>
+      <div class="val" id="progHint">Update as you finish modules</div>
+      <button id="progPlus" aria-label="increase">+</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="cal-head">
+      <h2 id="calTitle">Calendar</h2>
+      <div class="cal-nav">
+        <button id="prevMonth" aria-label="previous month">‹</button>
+        <button id="nextMonth" aria-label="next month">›</button>
+      </div>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+  </section>
+
+  <section class="card editor" id="editor" style="display:none">
+    <h3 id="editorTitle">Day</h3>
+    <button class="toggle" id="editorToggle">Mark studied</button>
+    <div class="note-label">Note</div>
+    <textarea id="editorNote" placeholder="What did you study?"></textarea>
+    <div class="saved" id="editorSaved"></div>
+  </section>
+
+  <footer>Saved on this device only · keep using the same browser</footer>
+</div>
+
+<script>
+(function(){
+  var KEY='htb-streak-v1';
+  var state={days:{},progress:0};
+  try{
+    var raw=localStorage.getItem(KEY);
+    if(raw){var p=JSON.parse(raw); if(p&&typeof p==='object'){state.days=p.days||{}; state.progress=+p.progress||0;}}
+  }catch(e){}
+
+  function save(){ try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){} }
+  function pad(n){return (n<10?'0':'')+n;}
+  function dstr(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+  function todayStr(){return dstr(new Date());}
+  function parseD(s){var a=s.split('-');return new Date(+a[0],+a[1]-1,+a[2]);}
+  function hasDay(s){return Object.prototype.hasOwnProperty.call(state.days,s);}
+  function niceDate(s){return parseD(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});}
+
+  function currentStreak(){
+    var d=new Date();
+    if(!hasDay(dstr(d))) d.setDate(d.getDate()-1); // today not logged yet: streak counts through yesterday
+    var n=0;
+    while(hasDay(dstr(d))){n++;d.setDate(d.getDate()-1);}
+    return n;
+  }
+  function bestStreak(){
+    var keys=Object.keys(state.days).sort(),best=0,run=0,prev=null;
+    for(var i=0;i<keys.length;i++){
+      if(prev){var diff=(parseD(keys[i])-parseD(prev))/86400000; run=(diff===1)?run+1:1;}
+      else run=1;
+      if(run>best)best=run; prev=keys[i];
+    }
+    return best;
+  }
+  function weekCount(){
+    var d=new Date(),n=0;
+    for(var i=0;i<7;i++){ if(hasDay(dstr(d))) n++; d.setDate(d.getDate()-1); }
+    return n;
+  }
+
+  // ---- streak card ----
+  var streakNum=document.getElementById('streakNum'),
+      streakSub=document.getElementById('streakSub'),
+      logBtn=document.getElementById('logBtn'),
+      todayNoteWrap=document.getElementById('todayNoteWrap'),
+      todayNote=document.getElementById('todayNote'),
+      todaySaved=document.getElementById('todaySaved');
+
+  var sendBtn=document.getElementById('sendBtn');
+  function updateSendButton(){
+    var t=todayStr();
+    var note=(state.days[t]||'').trim();
+    sendBtn.disabled=!hasDay(t)||!note;
+    var dateLabel=parseD(t).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    var message='done - '+dateLabel+' - '+note+' - streak '+currentStreak();
+    sendBtn.dataset.shareUrl='https://wa.me/16508702892?text='+encodeURIComponent(message);
+  }
+  sendBtn.addEventListener('click',function(){
+    var t=todayStr();
+    if(!hasDay(t)){
+      state.days[t]=todayNote.value||'';
+      save();
+      renderStreak();
+      renderCal();
+    }
+    updateSendButton();
+    if(sendBtn.disabled){todayNote.focus();return;}
+    window.open(sendBtn.dataset.shareUrl,'_blank','noopener,noreferrer');
+  });
+
+  function renderStreak(){
+    var s=currentStreak();
+    streakNum.textContent=s;
+    document.getElementById('streakUnit').textContent = s===1?'day streak':'day streak';
+    document.getElementById('totalDays').textContent=Object.keys(state.days).length;
+    document.getElementById('bestStreak').textContent=bestStreak();
+    document.getElementById('weekDays').textContent=weekCount();
+    var loggedToday=hasDay(todayStr());
+    if(loggedToday){
+      logBtn.textContent='Logged today ✓';
+      logBtn.classList.add('done');
+      streakSub.textContent = s>0 ? 'Keep it alive tomorrow.' : 'Log today to start your streak.';
+      todayNoteWrap.style.display='block';
+      if(todayNote.dataset.day!==todayStr()){todayNote.value=state.days[todayStr()]||'';todayNote.dataset.day=todayStr();todaySaved.textContent='';}
+    }else{
+      logBtn.textContent='Log today';
+      logBtn.classList.remove('done');
+      streakSub.textContent = s>0 ? s+' day'+(s===1?'':'s')+' and counting. Don\u2019t break it.' : 'Log today to start your streak.';
+      todayNoteWrap.style.display='none';
+    }
+    updateSendButton();
+  }
+  logBtn.addEventListener('click',function(){
+    var t=todayStr();
+    if(hasDay(t)){ delete state.days[t]; }
+    else{ state.days[t]=todayNote.value||''; }
+    save(); renderStreak(); renderCal(); renderEditor();
+  });
+  var tTimer=null;
+  todayNote.addEventListener('input',function(){
+    state.days[todayStr()]=todayNote.value;
+    save();
+    updateSendButton();
+    todaySaved.textContent='';
+    clearTimeout(tTimer);
+    tTimer=setTimeout(function(){todaySaved.textContent='Saved';},500);
+  });
+
+  // ---- progress ----
+  var slider=document.getElementById('progSlider'),
+      fill=document.getElementById('progFill'),
+      pct=document.getElementById('progPct');
+  function setProgress(v,fromSlider){
+    v=Math.max(0,Math.min(100,Math.round(v)));
+    state.progress=v;
+    if(!fromSlider) slider.value=v;
+    fill.style.width=v+'%';
+    pct.textContent=v+'%';
+    save();
+  }
+  slider.addEventListener('input',function(){setProgress(+slider.value,true);});
+  document.getElementById('progMinus').addEventListener('click',function(){setProgress(state.progress-1);});
+  document.getElementById('progPlus').addEventListener('click',function(){setProgress(state.progress+1);});
+
+  // ---- calendar ----
+  var calGrid=document.getElementById('calGrid'),
+      calTitle=document.getElementById('calTitle'),
+      viewDate=new Date(), selected=null;
+  viewDate.setDate(1);
+
+  function renderCal(){
+    calTitle.textContent=viewDate.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+    calGrid.innerHTML='';
+    var dows=['M','T','W','T','F','S','S'];
+    dows.forEach(function(d){var el=document.createElement('div');el.className='dow';el.textContent=d;calGrid.appendChild(el);});
+    var first=new Date(viewDate.getFullYear(),viewDate.getMonth(),1);
+    var lead=(first.getDay()+6)%7; // Monday-first
+    for(var i=0;i<lead;i++){var p=document.createElement('div');p.className='day pad';calGrid.appendChild(p);}
+    var dim=new Date(viewDate.getFullYear(),viewDate.getMonth()+1,0).getDate();
+    var t=todayStr();
+    for(var day=1;day<=dim;day++){
+      (function(day){
+        var ds=dstr(new Date(viewDate.getFullYear(),viewDate.getMonth(),day));
+        var b=document.createElement('button');
+        b.className='day';
+        b.textContent=day;
+        if(hasDay(ds))b.classList.add('logged');
+        if(ds===t)b.classList.add('today');
+        if(ds===selected)b.classList.add('selected');
+        if(ds>t)b.classList.add('future');
+        b.addEventListener('click',function(){selected=ds;renderCal();renderEditor();});
+        calGrid.appendChild(b);
+      })(day);
+    }
+  }
+  document.getElementById('prevMonth').addEventListener('click',function(){viewDate.setMonth(viewDate.getMonth()-1);renderCal();});
+  document.getElementById('nextMonth').addEventListener('click',function(){viewDate.setMonth(viewDate.getMonth()+1);renderCal();});
+
+  // ---- day editor ----
+  var editor=document.getElementById('editor'),
+      editorTitle=document.getElementById('editorTitle'),
+      editorToggle=document.getElementById('editorToggle'),
+      editorNote=document.getElementById('editorNote'),
+      editorSaved=document.getElementById('editorSaved');
+  function renderEditor(){
+    if(!selected){editor.style.display='none';return;}
+    editor.style.display='block';
+    editorTitle.textContent=niceDate(selected);
+    var on=hasDay(selected);
+    editorToggle.textContent=on?'Studied ✓':'Mark studied';
+    editorToggle.classList.toggle('on',on);
+    if(editorNote.dataset.day!==selected){editorNote.value=state.days[selected]||'';editorNote.dataset.day=selected;editorSaved.textContent='';}
+  }
+  editorToggle.addEventListener('click',function(){
+    if(!selected)return;
+    if(hasDay(selected)){delete state.days[selected];}else{state.days[selected]=editorNote.value||'';}
+    save();renderStreak();renderCal();renderEditor();
+  });
+  var eTimer=null;
+  editorNote.addEventListener('input',function(){
+    if(!selected)return;
+    if(hasDay(selected)||editorNote.value){ state.days[selected]=editorNote.value; }
+    save();
+    editorSaved.textContent='';
+    clearTimeout(eTimer);
+    eTimer=setTimeout(function(){editorSaved.textContent='Saved';},500);
+    renderCal();renderStreak();
+  });
+
+  // init
+  setProgress(state.progress);
+  renderStreak();
+  renderCal();
+})();
+</script>
+</body>
+</html>
